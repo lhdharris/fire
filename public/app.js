@@ -851,6 +851,18 @@ if (qs.has('sleepat')) { sleepy.step = 1; sleepy.endAt = performance.now() + (+q
 
 // ---------- music → picture (all smoothed, calm) ----------
 let last = performance.now(), started = last, time = 0;
+// The opening (the released app, or ?intro): "For Lottie" fades in on black, holds, fades out,
+// then the fire fades in. The "hold for the menu" hint waits until the fire is showing.
+{
+  const intro = document.getElementById('intro');
+  if (RELEASE || qs.has('intro')) {
+    const at = (ms, f) => setTimeout(f, ms);
+    at(400, () => intro.classList.add('show'));                          // in over 1.6 s
+    at(4400, () => intro.classList.add('out'));                          // held 2.4 s, out over 1.3 s
+    at(6000, () => intro.classList.add('reveal'));                       // the fire, over 2.2 s
+    at(8300, () => { intro.remove(); started = performance.now(); });
+  } else intro.remove();
+}
 const srcX = new Float32Array(5).map(() => 0.38 + Math.random() * 0.34), srcY = new Float32Array(5).fill(0.36), srcA = new Float32Array(5);
 // How strongly the fire reacts to the music, overall: every light, dark, quantity and motion
 // reaction is scaled by this (1 = the original tuning).

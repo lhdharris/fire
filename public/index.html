@@ -19,6 +19,13 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   body.tuning canvas { width: calc(100% - var(--tunew)); }   /* the fire steps aside for the tune panel */
 
+  /* The opening (release): "For Lottie" fades in on black, fades out, then the fire fades in. */
+  #intro { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; align-items: center;
+    justify-content: center; pointer-events: none; transition: opacity 2.2s ease; }
+  #intro span { opacity: 0; transform: translateY(12px); transition: opacity 1.6s ease, transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  #intro.show span { opacity: 1; transform: none; }
+  #intro.out span { opacity: 0; transform: none; transition: opacity 1.3s ease; }
+  #intro.reveal { opacity: 0; }
   #hint { position: fixed; left: var(--pad); bottom: var(--pad); font-size: var(--small);
     color: rgba(255,255,255,0.7); opacity: 0; transition: opacity 600ms ease; pointer-events: none; }
   #hint.show { opacity: 1; }
@@ -98,6 +105,7 @@
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="intro"><span>For Lottie</span></div>
 <div id="hint"></div>
 <div id="controls"><div data-t="xmas">christmas</div><div data-t="dull">dull colors</div><div data-t="sleep">sleep</div></div>
 <div id="menu" class="menu"><div class="list">
