@@ -1,13 +1,13 @@
 # Build the fire desktop app on each platform's own machine and publish a GitHub release.
 # Runs when a version tag is pushed (git tag v1.0.0 && git push origin v1.0.0), or by hand from the
 # Actions tab with a tag name. The Mac app is signed with the Developer ID certificate and notarized
-# with the Apple ID in the repository secrets (Settings → Secrets and variables → Actions):
-#   MAC_CERTIFICATE_P12_BASE64   the "Developer ID Application" certificate with its private key,
-#                                exported from Keychain Access as .p12, then base64-encoded
-#   MAC_CERTIFICATE_PASSWORD     the password chosen when exporting the .p12
-#   APPLE_ID                     the Apple ID email of the developer account
-#   APPLE_APP_SPECIFIC_PASSWORD  an app-specific password for it (account.apple.com → Sign-In and Security)
-#   APPLE_TEAM_ID                the 10-character team ID (developer.apple.com → Membership)
+# with the App Store Connect API key, from the repository secrets (the same as innernet's; the files
+# are in ~/.config/innernet/apple):
+#   MACOS_CERTIFICATE_P12        base64 of developer-id.p12 (Developer ID Application, with its key)
+#   MACOS_CERTIFICATE_PASSWORD   its password (p12.password)
+#   APPLE_API_KEY_P8             the API key (AuthKey_<id>.p8)
+#   APPLE_API_KEY_ID             its ID
+#   APPLE_API_ISSUER_ID          App Store Connect's issuer ID
 # Without them the Mac build stops, so no unsigned Mac app is ever released.
 name: release
 on:
@@ -43,29 +43,36 @@ jobs:
         if: matrix.target == 'mac'
         shell: bash
         env:
-          CERT: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
-          PASS: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
-          ID: ${{ secrets.APPLE_ID }}
-          APP_PASS: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          CERT: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          PASS: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
           missing=""
-          [ -n "$CERT" ] || missing="$missing MAC_CERTIFICATE_P12_BASE64"
-          [ -n "$PASS" ] || missing="$missing MAC_CERTIFICATE_PASSWORD"
-          [ -n "$ID" ] || missing="$missing APPLE_ID"
-          [ -n "$APP_PASS" ] || missing="$missing APPLE_APP_SPECIFIC_PASSWORD"
-          [ -n "$TEAM" ] || missing="$missing APPLE_TEAM_ID"
+          [ -n "$CERT" ] || missing="$missing MACOS_CERTIFICATE_P12"
+          [ -n "$PASS" ] || missing="$missing MACOS_CERTIFICATE_PASSWORD"
+          [ -n "$KEY" ] || missing="$missing APPLE_API_KEY_P8"
+          [ -n "$KEY_ID" ] || missing="$missing APPLE_API_KEY_ID"
+          [ -n "$ISSUER" ] || missing="$missing APPLE_API_ISSUER_ID"
           if [ -n "$missing" ]; then echo "::error::Add these repository secrets to sign the Mac app:$missing"; exit 1; fi
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/apple-api-key.p8"
       - name: Build
         shell: bash
-        run: ./make-app.sh ${{ matrix.target }}
+        run: |
+          # electron-builder signs with the certificate and notarizes with the API key (Mac only).
+          if [ "${{ matrix.target }}" = mac ]; then
+            export CSC_LINK="$MAC_CERT" CSC_KEY_PASSWORD="$MAC_PASS" APPLE_API_KEY="$RUNNER_TEMP/apple-api-key.p8" \
+              APPLE_API_KEY_ID="$MAC_KEY_ID" APPLE_API_ISSUER="$MAC_ISSUER"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          ./make-app.sh ${{ matrix.target }}
         env:
-          CSC_LINK: ${{ matrix.target == 'mac' && secrets.MAC_CERTIFICATE_P12_BASE64 || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.target == 'mac' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_ID: ${{ matrix.target == 'mac' && secrets.APPLE_ID || '' }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.target == 'mac' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ matrix.target == 'mac' && secrets.APPLE_TEAM_ID || '' }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.target == 'mac' }}
+          MAC_CERT: ${{ matrix.target == 'mac' && secrets.MACOS_CERTIFICATE_P12 || '' }}
+          MAC_PASS: ${{ matrix.target == 'mac' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          MAC_KEY_ID: ${{ matrix.target == 'mac' && secrets.APPLE_API_KEY_ID || '' }}
+          MAC_ISSUER: ${{ matrix.target == 'mac' && secrets.APPLE_API_ISSUER_ID || '' }}
       - uses: actions/upload-artifact@v5
         with:
           name: fire-${{ matrix.target }}
@@ -92,7 +99,7 @@ jobs:
             A real fire that moves with whatever music your computer plays.
 
             - **Windows**: `fire-windows-x64-setup.exe`. Windows may warn about an unrecognised app: "More info" → "Run anyway".
-            - **Mac** (macOS 14.2 or later to hear the music): `fire-mac-arm64.dmg` for Apple silicon, `fire-mac-x64.dmg` for Intel. The first time, allow fire to record system audio when asked.
+            - **Mac** (macOS 14.2 or later to hear the music): `fire-mac-arm64.dmg` for Apple silicon, `fire-mac-x64.dmg` for Intel. Signed and notarized. The first time, allow fire to record system audio when asked.
             - **Linux**: `fire-linux-x86_64.AppImage`. Make it executable and open it. Needs PulseAudio or PipeWire.
 
             Footage: Volodymyr Kostiev, Pexels.

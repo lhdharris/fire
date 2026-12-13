@@ -27,7 +27,8 @@ leaves it, **F** toggles it); hold anywhere for the menu (**full screen**, **dul
   setup .exe; Mac: .dmg and .zip for Apple silicon and Intel). `./make-app.sh stage` only assembles
   `desktop/stage/`, the app's files.
 - **Releases** are built on GitHub (`.github/workflows/release.yml`), each platform on its own machine,
-  the Mac app signed with the Developer ID certificate and notarized: push a tag
+  the Mac app signed with the Developer ID certificate and notarized with the App Store Connect API key
+  (the same as innernet's, from `~/.config/innernet/apple`): push a tag
   (`git tag v1.0.1 && git push origin v1.0.1`) and the release appears with all the files. The
   workflow lists the repository secrets it needs; without them the Mac build stops rather than
   release an unsigned app.
