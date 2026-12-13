@@ -4,7 +4,7 @@ Real fireplace footage (a genuine camera recording), enhanced, that plays along 
 
 ## Run
 
-`./run.sh` (or **Fire** in the app grid). It starts the audio server on port 8766 if needed and
+`./run.sh` (the tuning version; **fire** in the app grid is the installed desktop app). It starts the audio server on port 8766 if needed and
 opens Firefox. Move the window to any screen (Super+Shift+←/→), then press **F** for full screen.
 
 ## The desktop app (what people get)
