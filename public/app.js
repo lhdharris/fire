@@ -24,7 +24,9 @@ const RELEASE = false;
 const DESKTOP = window.fireDesktop || null;
 const LOOPBACK = !!DESKTOP && DESKTOP.platform !== 'linux';
 if (RELEASE) document.body.classList.add('release');
-const settings = Object.assign({ sens: 'normal', sparks: true, swirl: true, dull: false, xmas: true, video: 'fire' },
+// How strongly the fire answers the music (menu: "music"). gentle = the chosen tuning as settled.
+const REACT = [['gentle', 1], ['lively', 1.6], ['strong', 2.3]];
+const settings = Object.assign({ sens: 'normal', sparks: true, swirl: true, dull: false, xmas: true, video: 'fire', react: 'lively' },
   JSON.parse(localStorage.getItem('fire.settings') || '{}'));
 const save = () => localStorage.setItem('fire.settings', JSON.stringify(settings));
 const qs = new URLSearchParams(location.search);
@@ -41,6 +43,8 @@ const TUNE_DEF = [
   ['tipsDark', 'tips (treble) · darkest', 'picture', 0, 3],
   ['tipsLight', 'tips (treble) · lightest', 'picture', 0, 3],
   ['zoneSpeed', 'zone response speed', 'picture', 0.2, 3],
+  ['beatGlow', 'beat glow (base)', 'picture', 0, 3],
+  ['spurts', 'flame bursts', 'picture', 0, 3],
   ['speed', 'footage speed', 'picture', 0.5, 1.5],
   ['speedMusic', 'music changes speed', 'picture', 0, 3],
   ['sparks', 'amount', 'sparks', 0, 3],
@@ -287,7 +291,7 @@ float lift(float x) {
 }
 // uSee: how bright this clip's flames are compared to the main clip's (a dark clip's flames
 // still count as flames).
-uniform float uWalls, uSee, uMusic, uPunch, uLow, uMid, uHigh, uKick, uBass, uDip, uTime, uExposure, uFlare, uGlow, uShimmer, uSleep, uMaster, uDull, uGrain, uQuietDim, uPure, uRaw, uSplit, uRef; uniform vec3 uDipZ; uniform vec3 uZone;
+uniform float uWalls, uSee, uMusic, uPunch, uLow, uMid, uHigh, uKick, uBass, uDip, uTime, uExposure, uFlare, uGlow, uShimmer, uSleep, uMaster, uDull, uGrain, uQuietDim, uPure, uRaw, uSplit, uRef; uniform vec3 uDipZ; uniform vec3 uZone; uniform vec4 uSp[2]; uniform float uBeatGlow;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -321,6 +325,13 @@ vec3 vidL(vec2 v, float lod) {
   return c / max(1e-4, uW.x + uW.y);
 }
 float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+// The base of the fire in the footage (logs and the low flames, traced on the clip): a soft oval
+// that narrows as it rises, as the flames do. The bass lights only inside it, so the bricks either
+// side never take on its contrast. 1 inside, fading to 0 over its soft edge.
+float baseArea(vec2 v) {
+  vec2 d = (v - vec2(0.5, 0.17)) / vec2(0.25, 0.27);
+  return 1.0 - smoothstep(0.7, 1.0, length(d));
+}
 vec3 flameRamp(float t) {
   vec3 c = vec3(0.8, 0.15, 0.02) * smoothstep(0.0, 0.3, t);
   c = mix(c, vec3(1.0, 0.45, 0.08), smoothstep(0.25, 0.55, t));
@@ -360,8 +371,35 @@ void main() {
     float wm = smoothstep(0.05, 0.2, h) * (1.0 - smoothstep(0.3, 0.45, h));
     float wh = smoothstep(0.3, 0.45, h);
     vec3 dk = uDipZ * uMusic;                        // how far each quiet zone dips (times the punch)
-    float zl = uLow * uZone.x - dk.x * (1.0 - uLow), zm = uMid * uZone.y - dk.y * (1.0 - uMid), zh = uHigh * uZone.z - dk.z * (1.0 - uHigh);
-    c = c0 * (1.0 + flm * (wl * zl + wm * zm + wh * zh) * uPunch);
+    float zl = uLow * uZone.x - dk.x * (1.0 - uLow) + uKick * uBeatGlow, zm = uMid * uZone.y - dk.y * (1.0 - uMid), zh = uHigh * uZone.z - dk.z * (1.0 - uHigh);
+    c = c0 * (1.0 + flm * (wl * zl * baseArea(v) + wm * zm + wh * zh) * uPunch);
+    // Flame bursts: now and then a tongue of flame leaps up out of the fire (uSp[i]: x, foot y,
+    // strength, width). Drawn, flickering and swaying, in the colour of the real fire behind it,
+    // and only where there is real fire behind it, so it blends into the flames.
+    for (int i = 0; i < 2; i++) {
+      vec4 sp = uSp[i];
+      if (sp.z <= 0.0) continue;
+      float hgt = 0.12 + 0.2 * sp.z;
+      vec2 q = vec2((v.x - sp.x) / sp.w, (v.y - sp.y) / hgt);
+      if (q.y < -0.15 || q.y > 1.3 || abs(q.x) > 3.0) continue;
+      float n1 = noise(vec2(q.x * 0.7 + sp.x * 37.0, q.y * 1.4 - uTime * 2.2));
+      float n2 = noise(vec2(q.x * 2.2 + 5.0 + sp.x * 11.0, q.y * 4.0 - uTime * 5.0));
+      float n3 = noise(vec2(q.x * 5.0 + 2.0, q.y * 9.0 - uTime * 9.0));
+      float sway = (n1 - 0.5) * 1.6 * q.y * q.y;
+      // A tongue: wide and dense at its foot, thinning and breaking into flickering wisps upwards.
+      float half_ = max(0.05, (1.0 - q.y)) * (0.8 + 0.5 * n2);
+      float across = 1.0 - smoothstep(0.0, half_, abs(q.x - sway + (n3 - 0.5) * 0.25 * q.y));
+      float along = smoothstep(-0.15, 0.15, q.y) * (1.0 - smoothstep(0.35, 1.0, q.y + (n2 - 0.5) * 0.6));
+      float dens = across * along * (0.55 + 0.6 * n3);
+      float alpha = smoothstep(0.05, 0.7, dens) * sp.z;
+      vec3 bg = vidL(vec2(v.x, mix(v.y, sp.y, 0.6)), 4.0);   // the fire behind it (and below, where it rises from)
+      float bgm = max(bg.r, max(bg.g, bg.b));
+      float behind = smoothstep(0.2, 0.55, bgm * uSee);
+      // Colour as a flame's: pale yellow at the dense core, orange, deep red at the thin edges and
+      // wisps; added as light (screen), so it glows through rather than covering the picture.
+      vec3 col = flameRamp(clamp(dens * 1.1, 0.0, 1.0)) * mix(vec3(1.0), bg / max(bgm, 1e-3), 0.35);
+      c = 1.0 - (1.0 - c) * (1.0 - col * alpha * behind * 0.9);
+    }
     float m = max(c.r, max(c.g, c.b)), m0 = max(c0.r, max(c0.g, c0.b));
     if (m > 1.0) c /= m;
     o = vec4(c * uMaster, 1.0);
@@ -818,6 +856,9 @@ const srcX = new Float32Array(5).map(() => 0.38 + Math.random() * 0.34), srcY = 
 // reaction is scaled by this (1 = the original tuning).
 // PUNCH (set from the chosen clip, above): 1.22 on the main clip.
 let lowFx = 0, midFx = 0, highFx = 0, kickFx = 0;
+// Flame bursts: at most two at once, set off by strong beats now and then (see step).
+const spurts = [{ a: 0 }, { a: 0 }], spU = new Float32Array(8);
+let spurtWait = 2;
 let calmFx = 1, bassFx = 0, dipFx = 0, musicOn = 0;
 let nSnare = 0, nHat = 0;
 // LIGHT: how strongly the music changes brightness (light, glow, flares, contrast, dip), on top of
@@ -881,6 +922,33 @@ function step(now) {
   midFx = glide(midFx, ex(audio.mid) * live); highFx = glide(highFx, ex(audio.treble) * live);
   if (beat && !quiet) kickFx = Math.max(kickFx, (0.6 + audio.beat * 0.4) * sleepy.flame);
   kickFx *= Math.exp(-dt * 6);
+  // Flame bursts: now and then (every ~2-5 s while music plays, likelier on stronger beats) one,
+  // sometimes two, spots in the fire leap up: up in ~0.2 s, back down over ~0.6-0.9 s.
+  spurtWait -= dt;
+  if (beat && !quiet && sleepy.flame > 0.5 && T.spurts > 0 && spurtWait <= 0 && Math.random() < 0.35 + audio.beat * 0.5) {
+    const n = Math.random() < 0.3 ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const sp = spurts.find(q => q.a <= 0) || spurts[k];
+      // From the upper flames (a point among the tips, a little below it), so it rises out past them.
+      const fp = flamePoint(true) || [0.45 + Math.random() * 0.22, 0.5];
+      Object.assign(sp, { x: fp[0], y: Math.max(0.25, fp[1] - 0.1), w: 0.025 + Math.random() * 0.02, t: 0,
+        dur: 0.8 + Math.random() * 0.3, peak: (0.55 + audio.beat * 0.45) * (0.8 + Math.random() * 0.4), a: 1 });
+    }
+    spurtWait = 2 + Math.random() * 3;
+  }
+  // ?spurtnow (testing): one burst held at its peak, at ?spurtnow=x (default 0.55).
+  if (qs.has('spurtnow')) Object.assign(spurts[0], { x: +qs.get('spurtnow') || 0.55, y: +qs.get('spurty') || 0.45, w: 0.035, t: 0.2, dur: 1e9, peak: 1, a: 1 });
+  const reactK = (REACT.find(r => r[0] === settings.react) || REACT[1])[1];
+  spurts.forEach((sp, i) => {
+    let a = 0;
+    if (sp.a > 0) {
+      sp.t += dt;
+      if (sp.t >= sp.dur) sp.a = 0;
+      else a = sp.peak * (sp.t < 0.2 ? Math.sin(sp.t / 0.2 * Math.PI / 2) : 0.5 + 0.5 * Math.cos((sp.t - 0.2) / (sp.dur - 0.2) * Math.PI));
+    }
+    const amp = Math.min(1, a * T.spurts * Math.sqrt(reactK) * 0.8) * sleepy.flame;
+    spU.set([sp.x || 0, (sp.y || 0) + Math.min(sp.t || 0, 2) * 0.05, PROF.pure ? amp : 0, sp.w || 0.05], i * 4);   // drifting up as it goes
+  });
   exposure += ((1 + (level * 0.12 + pulse * 0.08 * sleepy.flame) * PUNCH * LIGHT) - exposure) * Math.min(1, dt * 6);
   // Sparks: a few on beats, a trickle with the treble.
   if (settings.sparks && sleepy.flame > 0.3) {
@@ -1027,7 +1095,7 @@ function drawFire(sc, raw) {
   gl.uniform3f(u.uZone, 0.6 * T.baseLight, 0.24 * T.bodyLight, 0.3 * T.tipsLight);
   gl.uniform3f(u.uDipZ, 0.25 * T.baseDark, 0.25 * T.bodyDark, 0.25 * T.tipsDark);
   gl.uniform1f(u.uSplit, cmpMode() === 'overlap' && !raw ? settings.split : -1); gl.uniform1f(u.uRef, refOn && fresh[REF] ? 1 : 0);
-  gl.uniform1f(u.uTime, time); gl.uniform1f(u.uExposure, exposure); gl.uniform1f(u.uBass, bassFx); gl.uniform1f(u.uPunch, PROF.pure ? PUNCH : PUNCH * LIGHT); gl.uniform1f(u.uQuietDim, QUIET_DIM * calmFx); gl.uniform1f(u.uPure, PROF.pure ? 1 : 0); gl.uniform1f(u.uSee, PROF.see); gl.uniform1f(u.uWalls, PROF.walls || 0); gl.uniform1f(u.uMusic, musicOn); gl.uniform1f(u.uLow, lowFx); gl.uniform1f(u.uMid, midFx); gl.uniform1f(u.uHigh, highFx); gl.uniform1f(u.uKick, kickFx); gl.uniform1f(u.uDip, dipFx);
+  gl.uniform1f(u.uTime, time); gl.uniform1f(u.uExposure, exposure); gl.uniform1f(u.uBass, bassFx); gl.uniform1f(u.uPunch, PROF.pure ? PUNCH * (REACT.find(r => r[0] === settings.react) || REACT[1])[1] : PUNCH * LIGHT); gl.uniform4fv(u['uSp[0]'], spU); gl.uniform1f(u.uBeatGlow, 0.35 * T.beatGlow); gl.uniform1f(u.uQuietDim, QUIET_DIM * calmFx); gl.uniform1f(u.uPure, PROF.pure ? 1 : 0); gl.uniform1f(u.uSee, PROF.see); gl.uniform1f(u.uWalls, PROF.walls || 0); gl.uniform1f(u.uMusic, musicOn); gl.uniform1f(u.uLow, lowFx); gl.uniform1f(u.uMid, midFx); gl.uniform1f(u.uHigh, highFx); gl.uniform1f(u.uKick, kickFx); gl.uniform1f(u.uDip, dipFx);
   gl.uniform1f(u.uFlare, flare); gl.uniform1f(u.uSurge, Math.min(1.4, surge)); gl.uniform1fv(u['uSrcX[0]'], srcX); gl.uniform1fv(u['uSrcA[0]'], srcA); gl.uniform1f(u.uGlow, glowAmt); gl.uniform1f(u.uShimmer, PROF.pure ? 0 : 0.6 * (1 - 0.6 * calmFx));
   gl.uniform1f(u.uSleep, sleepy.p); gl.uniform1f(u.uMaster, sleepy.master);
   gl.uniform1f(u.uDull, settings.dull ? 1 : 0); gl.uniform1f(u.uGrain, (time * 37) % 100);
@@ -1145,6 +1213,7 @@ function renderMenu() {
   const set = (act, v) => { menu.querySelector(`[data-act="${act}"] .val`).textContent = v; };
   menu.querySelector('[data-act="fullscreen"]').textContent = isFull() ? 'leave full screen' : 'full screen';
   set('sens', settings.sens);
+  set('react', settings.react);
   menu.querySelector('[data-act="listen"]').classList.toggle('hide', serverMode !== false);
   set('compare', CMP_LABEL[cmpMode()]);
   set('listen', audio.source === 'share' ? 'this computer' : 'nothing');
@@ -1171,6 +1240,9 @@ menu.addEventListener('click', e => {
   else if (act === 'sens') {
     const i = (SENS.findIndex(s => s[0] === settings.sens) + 1) % SENS.length;
     settings.sens = SENS[i][0]; audio.sensitivity = SENS[i][1]; save();
+  }
+  else if (act === 'react') {
+    settings.react = REACT[(REACT.findIndex(r => r[0] === settings.react) + 1) % REACT.length][0]; save();
   }
   else if (act === 'sparks') { settings.sparks = !settings.sparks; save(); }
   else if (act === 'swirl') { settings.swirl = !settings.swirl; save(); }

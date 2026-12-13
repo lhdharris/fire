@@ -7,7 +7,11 @@
 const { app, BrowserWindow, Menu, session, desktopCapturer } = require('electron');
 const path = require('path');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// For testing: FIRE_DEBUG=1 runs beside the installed copy (run-app.sh sets it); FIRE_DEBUG=log also
+// logs what the fire hears, once a second (the page's ?fps diagnostics), to the terminal.
+const DEBUG = !!process.env.FIRE_DEBUG;
+if (DEBUG) app.setPath('userData', path.join(app.getPath('temp'), 'fire-debug'));
+if (!DEBUG && !app.requestSingleInstanceLock()) app.quit();
 else {
   const fire = require('./server.js');
   const LOOPBACK = process.platform !== 'linux';
@@ -40,6 +44,7 @@ else {
         backgroundThrottling: false },
     });
     const home = `http://127.0.0.1:${port}/`;
+    const start = process.env.FIRE_DEBUG === 'log' ? home + '?fps' : home;
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(home)) e.preventDefault(); });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.once('ready-to-show', () => win.show());
@@ -62,7 +67,7 @@ else {
       require('fs').writeFileSync(process.env.FIRE_SHOT, (await win.webContents.capturePage()).toPNG());
       app.quit();
     }, +process.env.FIRE_SHOT_MS || 8000);
-    win.loadURL(home);
+    win.loadURL(start);
   });
 
   app.on('window-all-closed', () => { fire.stop(); app.quit(); });

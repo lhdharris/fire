@@ -1,7 +1,7 @@
 {
   "name": "fire",
   "productName": "fire",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A real fire that listens to the music your computer plays.",
   "main": "main.js",
   "private": true,

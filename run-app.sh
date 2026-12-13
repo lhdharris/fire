@@ -3,4 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 ./make-app.sh stage
-exec desktop/node_modules/.bin/electron desktop/stage "$@"
+FIRE_DEBUG="${FIRE_DEBUG:-1}" exec desktop/node_modules/.bin/electron desktop/stage "$@"
