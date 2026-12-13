@@ -1,0 +1,12 @@
+node_modules/
+desktop/stage/
+desktop/dist/
+*.log
+# Media: only the clip the app uses is kept in the repository.
+public/media/*
+!public/media/fire-loop60.webm
+# Downloads and experiments that aren't part of the app.
+/*.webm
+/*.mp4
+/unused-slow-video/
+/later-fluid-sim/

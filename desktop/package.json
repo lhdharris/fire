@@ -1,0 +1,83 @@
+{
+  "name": "fire",
+  "productName": "fire",
+  "version": "1.0.0",
+  "description": "A real fire that listens to the music your computer plays.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron stage"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "lhdharris",
+  "build": {
+    "appId": "dev.dash.fire",
+    "productName": "fire",
+    "copyright": "footage: Volodymyr Kostiev, Pexels",
+    "directories": {
+      "app": "stage",
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "asar": true,
+    "artifactName": "fire-${os}-${arch}.${ext}",
+    "publish": null,
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.entertainment",
+      "hardenedRuntime": true,
+      "extendInfo": {
+        "NSAudioCaptureUsageDescription": "The fire listens to the music your Mac plays, so it can move with it."
+      }
+    },
+    "dmg": {
+      "title": "fire"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "artifactName": "fire-windows-${arch}-setup.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "AudioVideo",
+      "synopsis": "A real fire that moves with your music",
+      "syncDesktopName": true
+    }
+  },
+  "desktopName": "fire.desktop"
+}

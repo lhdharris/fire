@@ -1,0 +1,98 @@
+# Build the fire desktop app on each platform's own machine and publish a GitHub release.
+# Runs when a version tag is pushed (git tag v1.0.0 && git push origin v1.0.0), or by hand from the
+# Actions tab with a tag name. The Mac app is signed with the Developer ID certificate and notarized
+# with the Apple ID in the repository secrets (Settings → Secrets and variables → Actions):
+#   MAC_CERTIFICATE_P12_BASE64   the "Developer ID Application" certificate with its private key,
+#                                exported from Keychain Access as .p12, then base64-encoded
+#   MAC_CERTIFICATE_PASSWORD     the password chosen when exporting the .p12
+#   APPLE_ID                     the Apple ID email of the developer account
+#   APPLE_APP_SPECIFIC_PASSWORD  an app-specific password for it (account.apple.com → Sign-In and Security)
+#   APPLE_TEAM_ID                the 10-character team ID (developer.apple.com → Membership)
+# Without them the Mac build stops, so no unsigned Mac app is ever released.
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v1.0.0 (made from the chosen branch if it does not exist yet)'
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux }
+          - { os: windows-latest, target: win }
+          - { os: macos-latest, target: mac }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - name: Check the Mac signing secrets
+        if: matrix.target == 'mac'
+        shell: bash
+        env:
+          CERT: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          PASS: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          ID: ${{ secrets.APPLE_ID }}
+          APP_PASS: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          [ -n "$CERT" ] || missing="$missing MAC_CERTIFICATE_P12_BASE64"
+          [ -n "$PASS" ] || missing="$missing MAC_CERTIFICATE_PASSWORD"
+          [ -n "$ID" ] || missing="$missing APPLE_ID"
+          [ -n "$APP_PASS" ] || missing="$missing APPLE_APP_SPECIFIC_PASSWORD"
+          [ -n "$TEAM" ] || missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then echo "::error::Add these repository secrets to sign the Mac app:$missing"; exit 1; fi
+      - name: Build
+        shell: bash
+        run: ./make-app.sh ${{ matrix.target }}
+        env:
+          CSC_LINK: ${{ matrix.target == 'mac' && secrets.MAC_CERTIFICATE_P12_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.target == 'mac' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.target == 'mac' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.target == 'mac' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.target == 'mac' && secrets.APPLE_TEAM_ID || '' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.target == 'mac' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fire-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/*.exe
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: fire ${{ github.event.inputs.tag || github.ref_name }}
+          files: out/*
+          body: |
+            A real fire that moves with whatever music your computer plays.
+
+            - **Windows**: `fire-windows-x64-setup.exe`. Windows may warn about an unrecognised app: "More info" → "Run anyway".
+            - **Mac** (macOS 14.2 or later to hear the music): `fire-mac-arm64.dmg` for Apple silicon, `fire-mac-x64.dmg` for Intel. The first time, allow fire to record system audio when asked.
+            - **Linux**: `fire-linux-x86_64.AppImage`. Make it executable and open it. Needs PulseAudio or PipeWire.
+
+            Footage: Volodymyr Kostiev, Pexels.
