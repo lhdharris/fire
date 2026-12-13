@@ -44,7 +44,7 @@ const TUNE_DEF = [
   ['tipsLight', 'tips (treble) · lightest', 'picture', 0, 3],
   ['zoneSpeed', 'zone response speed', 'picture', 0.2, 3],
   ['beatGlow', 'beat glow (base)', 'picture', 0, 3],
-  ['spurts', 'flame bursts', 'picture', 0, 3],
+  ['spurts', 'flare spots', 'picture', 0, 3],
   ['speed', 'footage speed', 'picture', 0.5, 1.5],
   ['speedMusic', 'music changes speed', 'picture', 0, 3],
   ['sparks', 'amount', 'sparks', 0, 3],
@@ -373,32 +373,14 @@ void main() {
     vec3 dk = uDipZ * uMusic;                        // how far each quiet zone dips (times the punch)
     float zl = uLow * uZone.x - dk.x * (1.0 - uLow) + uKick * uBeatGlow, zm = uMid * uZone.y - dk.y * (1.0 - uMid), zh = uHigh * uZone.z - dk.z * (1.0 - uHigh);
     c = c0 * (1.0 + flm * (wl * zl * baseArea(v) + wm * zm + wh * zh) * uPunch);
-    // Flame bursts: now and then a tongue of flame leaps up out of the fire (uSp[i]: x, foot y,
-    // strength, width). Drawn, flickering and swaying, in the colour of the real fire behind it,
-    // and only where there is real fire behind it, so it blends into the flames.
+    // Flare spots: now and then one or two places in the flames glow brighter for a moment
+    // (uSp[i]: x, y, strength, width), a soft oval a little taller than wide; the flames' own
+    // colours, only brighter (and capped below, so nothing turns white).
     for (int i = 0; i < 2; i++) {
       vec4 sp = uSp[i];
       if (sp.z <= 0.0) continue;
-      float hgt = 0.12 + 0.2 * sp.z;
-      vec2 q = vec2((v.x - sp.x) / sp.w, (v.y - sp.y) / hgt);
-      if (q.y < -0.15 || q.y > 1.3 || abs(q.x) > 3.0) continue;
-      float n1 = noise(vec2(q.x * 0.7 + sp.x * 37.0, q.y * 1.4 - uTime * 2.2));
-      float n2 = noise(vec2(q.x * 2.2 + 5.0 + sp.x * 11.0, q.y * 4.0 - uTime * 5.0));
-      float n3 = noise(vec2(q.x * 5.0 + 2.0, q.y * 9.0 - uTime * 9.0));
-      float sway = (n1 - 0.5) * 1.6 * q.y * q.y;
-      // A tongue: wide and dense at its foot, thinning and breaking into flickering wisps upwards.
-      float half_ = max(0.05, (1.0 - q.y)) * (0.8 + 0.5 * n2);
-      float across = 1.0 - smoothstep(0.0, half_, abs(q.x - sway + (n3 - 0.5) * 0.25 * q.y));
-      float along = smoothstep(-0.15, 0.15, q.y) * (1.0 - smoothstep(0.35, 1.0, q.y + (n2 - 0.5) * 0.6));
-      float dens = across * along * (0.55 + 0.6 * n3);
-      float alpha = smoothstep(0.05, 0.7, dens) * sp.z;
-      vec3 bg = vidL(vec2(v.x, mix(v.y, sp.y, 0.6)), 4.0);   // the fire behind it (and below, where it rises from)
-      float bgm = max(bg.r, max(bg.g, bg.b));
-      float behind = smoothstep(0.2, 0.55, bgm * uSee);
-      // Colour as a flame's: pale yellow at the dense core, orange, deep red at the thin edges and
-      // wisps; added as light (screen), so it glows through rather than covering the picture.
-      vec3 col = flameRamp(clamp(dens * 1.1, 0.0, 1.0)) * mix(vec3(1.0), bg / max(bgm, 1e-3), 0.35);
-      c = 1.0 - (1.0 - c) * (1.0 - col * alpha * behind * 0.9);
+      vec2 d = vec2((v.x - sp.x) / sp.w, (v.y - sp.y) / (sp.w * 2.0));
+      c *= 1.0 + flm * exp(-dot(d, d)) * sp.z * 0.7;
     }
     float m = max(c.r, max(c.g, c.b)), m0 = max(c0.r, max(c0.g, c0.b));
     if (m > 1.0) c /= m;
@@ -868,7 +850,7 @@ const srcX = new Float32Array(5).map(() => 0.38 + Math.random() * 0.34), srcY = 
 // reaction is scaled by this (1 = the original tuning).
 // PUNCH (set from the chosen clip, above): 1.22 on the main clip.
 let lowFx = 0, midFx = 0, highFx = 0, kickFx = 0;
-// Flame bursts: at most two at once, set off by strong beats now and then (see step).
+// Flare spots: at most two at once, set off by strong beats now and then (see step).
 const spurts = [{ a: 0 }, { a: 0 }], spU = new Float32Array(8);
 let spurtWait = 2;
 let calmFx = 1, bassFx = 0, dipFx = 0, musicOn = 0;
@@ -934,21 +916,20 @@ function step(now) {
   midFx = glide(midFx, ex(audio.mid) * live); highFx = glide(highFx, ex(audio.treble) * live);
   if (beat && !quiet) kickFx = Math.max(kickFx, (0.6 + audio.beat * 0.4) * sleepy.flame);
   kickFx *= Math.exp(-dt * 6);
-  // Flame bursts: now and then (every ~2-5 s while music plays, likelier on stronger beats) one,
-  // sometimes two, spots in the fire leap up: up in ~0.2 s, back down over ~0.6-0.9 s.
+  // Flare spots: now and then (every ~2-5 s while music plays, likelier on stronger beats) one,
+  // sometimes two, places in the flames glow brighter: up in ~0.2 s, back down over ~0.6-0.9 s.
   spurtWait -= dt;
   if (beat && !quiet && sleepy.flame > 0.5 && T.spurts > 0 && spurtWait <= 0 && Math.random() < 0.35 + audio.beat * 0.5) {
     const n = Math.random() < 0.3 ? 2 : 1;
     for (let k = 0; k < n; k++) {
       const sp = spurts.find(q => q.a <= 0) || spurts[k];
-      // From the upper flames (a point among the tips, a little below it), so it rises out past them.
-      const fp = flamePoint(true) || [0.45 + Math.random() * 0.22, 0.5];
-      Object.assign(sp, { x: fp[0], y: Math.max(0.25, fp[1] - 0.1), w: 0.025 + Math.random() * 0.02, t: 0,
+      const fp = flamePoint(false) || [0.45 + Math.random() * 0.22, 0.35];   // a place in the flames
+      Object.assign(sp, { x: fp[0], y: fp[1], w: 0.04 + Math.random() * 0.03, t: 0,
         dur: 0.8 + Math.random() * 0.3, peak: (0.55 + audio.beat * 0.45) * (0.8 + Math.random() * 0.4), a: 1 });
     }
     spurtWait = 2 + Math.random() * 3;
   }
-  // ?spurtnow (testing): one burst held at its peak, at ?spurtnow=x (default 0.55).
+  // ?spurtnow (testing): one flare spot held at its peak, at ?spurtnow=x (default 0.55).
   if (qs.has('spurtnow')) Object.assign(spurts[0], { x: +qs.get('spurtnow') || 0.55, y: +qs.get('spurty') || 0.45, w: 0.035, t: 0.2, dur: 1e9, peak: 1, a: 1 });
   const reactK = (REACT.find(r => r[0] === settings.react) || REACT[1])[1];
   spurts.forEach((sp, i) => {
@@ -959,7 +940,7 @@ function step(now) {
       else a = sp.peak * (sp.t < 0.2 ? Math.sin(sp.t / 0.2 * Math.PI / 2) : 0.5 + 0.5 * Math.cos((sp.t - 0.2) / (sp.dur - 0.2) * Math.PI));
     }
     const amp = Math.min(1, a * T.spurts * Math.sqrt(reactK) * 0.8) * sleepy.flame;
-    spU.set([sp.x || 0, (sp.y || 0) + Math.min(sp.t || 0, 2) * 0.05, PROF.pure ? amp : 0, sp.w || 0.05], i * 4);   // drifting up as it goes
+    spU.set([sp.x || 0, (sp.y || 0) + Math.min(sp.t || 0, 2) * 0.02, PROF.pure ? amp : 0, sp.w || 0.05], i * 4);   // drifting up a little, as heat does
   });
   exposure += ((1 + (level * 0.12 + pulse * 0.08 * sleepy.flame) * PUNCH * LIGHT) - exposure) * Math.min(1, dt * 6);
   // Sparks: a few on beats, a trickle with the treble.
