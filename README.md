@@ -62,6 +62,21 @@ leaves it, **F** toggles it); hold anywhere for the menu (**full screen**, **dul
   footage speed is 1, running apart otherwise), sparks (amount, bursts on beats, more with treble, snare sprays, hi-hat flicks,
   treble turns them, lifetime, brightness, size) and motion (spark speed, swirl of the air, music
   stirs the air, swirls on beats, updraft, crackle flicks). Remembered per browser. `TUNE_DEF` in `public/app.js`.
+- **r** (or "regions" in the menu or tune panel): the region editor (dev version only). Drag on the
+  picture to draw a shape around part of the fire; it lights with the sound you pick for it: **kick**,
+  **bass**, **snare**, **hi-hats**, **vocals** (~250 Hz–3 kHz), **treble** (above ~3 kHz) or **volume**.
+  Each shape has: **lights above** (how loud that sound must get first; the bar under the slider is the
+  sound right now, and its white part beyond the dot is what lights the shape), **darkest** and
+  **lightest** (the shape's light runs from darkest, while music plays but its sound is below "lights
+  above", to lightest, at the sound's loudest; each from −90% darker to +250% brighter, 0 unchanged;
+  with no music at all the shape is the footage; while you drag either, or soft edge, the shape is
+  held at it on the picture), **fades over** (how long it lingers),
+  **soft edge**, and whether it lights the **flames only** (the default: the bricks keep their look)
+  or **everything** inside it. Drag a shape or its points to move them; double-click its edge to add
+  a point, a point to remove it; delete / ctrl+z undo; Esc lets go, then closes. Up to 8 shapes. They
+  are saved as you go into `public/regions.json` (through the dev server's `PUT /regions`, which only
+  this machine's page can use), and the app ships that file, so what is drawn is what everyone gets.
+  `?regions` opens the editor at once. Code: `public/regions.js`.
 - **b** (or "compare" in the menu or panel) cycles off → side by side → overlap, with titles
   "original" (the footage exactly as filmed) and "with music" (the fire as shown), same moment, sparks
   only on the "with music" side. Side by side: each the whole picture. Overlap: one picture, original

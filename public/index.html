@@ -34,6 +34,7 @@
   #controls { position: fixed; right: var(--pad); top: calc(var(--pad) * 0.6); display: flex; gap: calc(var(--main) * 1.4);
     transition: opacity 400ms ease; }
   body.idle #controls { opacity: 0; pointer-events: none; transition: opacity 600ms ease; }
+  body.tuning #controls { opacity: 0; pointer-events: none; }   /* under the tune / regions panel */
   #controls div { color: rgba(255,255,255,0.7); cursor: pointer; padding: calc(var(--main) * 0.3) 0; }
   #controls div.on { color: #fff; font-weight: 600; }
   #controls div:hover { color: #fff; }
@@ -54,34 +55,66 @@
   .menu .item.dim { color: rgba(255,255,255,0.7); }
   .menu .note { font-size: var(--small); line-height: 1.3; color: rgba(255,255,255,0.7); }
   .menu .item.hide { display: none; }
-  /* The tune panel (key T): words on black down the right side, a thin slider under each. */
-  #tune { position: fixed; z-index: 6; top: 0; right: 0; bottom: 0; width: var(--tunew);
+  /* The tune panel (key T) and the regions panel (key R): words on black down the right side, a thin
+     slider under each. */
+  :is(#tune, #regions) { position: fixed; z-index: 6; top: 0; right: 0; bottom: 0; width: var(--tunew);
     background: rgba(0,0,0,0.86); padding: var(--pad); box-sizing: border-box; overflow-y: auto;
     font-size: var(--small); line-height: 1.25; opacity: 0; visibility: hidden; transform: translateY(32px);
     scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.3) transparent; }
-  #tune.open { visibility: visible; opacity: 1; transform: none;
+  :is(#tune, #regions).open { visibility: visible; opacity: 1; transform: none;
     transition: opacity 180ms ease-out, transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-  #tune.closing { visibility: visible; opacity: 0; transform: translateY(16px); transition: opacity 150ms ease-in, transform 150ms ease-in; }
-  body.idle #tune, body.idle #tune * { cursor: auto; }
-  #tune .head { display: flex; gap: calc(var(--main) * 1.1); align-items: baseline; margin-bottom: calc(var(--main) * 0.5); flex-wrap: wrap; }
-  #tune .head b { font-size: var(--main); font-weight: 600; margin-right: auto; }
-  #tune .act { color: rgba(255,255,255,0.7); cursor: pointer; }
-  #tune .act:hover, #tune .act.on { color: #fff; }
-  #tune .act.on { font-weight: 600; }
-  #tune .cmpline { margin-bottom: calc(var(--main) * 0.2); }
-  #tune .group { color: rgba(255,255,255,0.3); margin: calc(var(--main) * 0.9) 0 calc(var(--main) * 0.2); }
-  #tune .row { padding: calc(var(--main) * 0.22) 0; }
-  #tune .lbl { display: flex; justify-content: space-between; color: rgba(255,255,255,0.7); }
-  #tune .lbl .v { color: #fff; font-variant-numeric: tabular-nums; }
-  #tune .row.changed .lbl { color: #fff; }
-  #tune input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: calc(var(--main) * 0.8);
+  :is(#tune, #regions).closing { visibility: visible; opacity: 0; transform: translateY(16px); transition: opacity 150ms ease-in, transform 150ms ease-in; }
+  body.idle :is(#tune, #regions), body.idle :is(#tune, #regions) * { cursor: auto; }
+  :is(#tune, #regions) .head { display: flex; gap: calc(var(--main) * 1.1); align-items: baseline; margin-bottom: calc(var(--main) * 0.5); flex-wrap: wrap; }
+  :is(#tune, #regions) .head b { font-size: var(--main); font-weight: 600; margin-right: auto; }
+  :is(#tune, #regions) .act { color: rgba(255,255,255,0.7); cursor: pointer; }
+  :is(#tune, #regions) .act:hover, :is(#tune, #regions) .act.on { color: #fff; }
+  :is(#tune, #regions) .act.on { font-weight: 600; }
+  :is(#tune, #regions) .cmpline { margin-bottom: calc(var(--main) * 0.2); }
+  :is(#tune, #regions) .group { color: rgba(255,255,255,0.3); margin: calc(var(--main) * 0.9) 0 calc(var(--main) * 0.2); }
+  :is(#tune, #regions) .row { padding: calc(var(--main) * 0.22) 0; }
+  :is(#tune, #regions) .lbl { display: flex; justify-content: space-between; color: rgba(255,255,255,0.7); }
+  :is(#tune, #regions) .lbl .v { color: #fff; font-variant-numeric: tabular-nums; }
+  :is(#tune, #regions) .row.changed .lbl { color: #fff; }
+  :is(#tune, #regions) input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: calc(var(--main) * 0.8);
     margin: 0; background: transparent; cursor: pointer; }
-  #tune input[type=range]::-webkit-slider-runnable-track { height: 1px; background: rgba(255,255,255,0.3); }
-  #tune input[type=range]::-moz-range-track { height: 1px; background: rgba(255,255,255,0.3); }
-  #tune input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+  :is(#tune, #regions) input[type=range]::-webkit-slider-runnable-track { height: 1px; background: rgba(255,255,255,0.3); }
+  :is(#tune, #regions) input[type=range]::-moz-range-track { height: 1px; background: rgba(255,255,255,0.3); }
+  :is(#tune, #regions) input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
     background: #fff; border: 0; margin-top: -6px; }
-  #tune input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 0; }
-  #tune .foot { margin-top: calc(var(--main) * 1); color: rgba(255,255,255,0.3); }
+  :is(#tune, #regions) input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 0; }
+  :is(#tune, #regions) .foot { margin-top: calc(var(--main) * 1); color: rgba(255,255,255,0.3); }
+  /* Regions: the shapes over the picture (outlines, a label, the chosen one's points) and their panel. */
+  #rsvg { display: none; position: fixed; z-index: 5; touch-action: none; cursor: crosshair; }
+  #rsvg.open { display: block; }
+  #rsvg * { pointer-events: none; }
+  #rsvg polygon { fill: rgba(255,255,255,0.03); stroke: #fff; stroke-opacity: 0.4; stroke-width: 1.5; stroke-linejoin: round; }
+  #rsvg polygon.sel { fill: rgba(255,255,255,0.07); stroke-width: 2; }
+  #rsvg text { font-size: var(--small); fill: rgba(255,255,255,0.7); stroke: rgba(0,0,0,0.75); stroke-width: 3px;
+    paint-order: stroke; text-anchor: middle; dominant-baseline: middle; }
+  #rsvg text.sel { fill: #fff; font-weight: 600; }
+  #rsvg circle { fill: #fff; stroke: #000; stroke-width: 1; }
+  #rsvg polyline { fill: rgba(255,255,255,0.06); stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  #regions .act.off { color: rgba(255,255,255,0.3); cursor: default; }
+  #regions .tip { color: rgba(255,255,255,0.7); margin-bottom: calc(var(--main) * 0.6); }
+  #regions .ritem { font-size: var(--main); line-height: var(--line); color: rgba(255,255,255,0.7); cursor: pointer; width: fit-content;
+    padding: calc(var(--main) * 0.15) 0; }
+  #regions .ritem:hover { color: #fff; }
+  #regions .ritem.on { color: #fff; font-weight: 600; }
+  #regions .rbody { padding: calc(var(--main) * 0.2) 0 calc(var(--main) * 0.7); }
+  #regions .lab { color: rgba(255,255,255,0.7); margin-top: calc(var(--main) * 0.35); }
+  #regions .opts { display: flex; flex-wrap: wrap; gap: 0 calc(var(--main) * 0.75); }
+  #regions .opt { color: rgba(255,255,255,0.7); cursor: pointer; padding: calc(var(--main) * 0.15) 0; }
+  #regions .opt:hover { color: #fff; }
+  #regions .opt.on { color: #fff; font-weight: 600; }
+  #regions .opts.del { margin-top: calc(var(--main) * 0.6); }
+  #regions .note { color: rgba(255,255,255,0.3); }
+  #regions .meter { position: relative; }
+  #regions .meter .bars { position: absolute; left: 6px; right: 6px; top: 50%; height: 3px; margin-top: -1px; pointer-events: none; }
+  #regions .meter i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; }
+  #regions .meter i.lo { background: rgba(255,255,255,0.3); }
+  #regions .meter i.hi { background: #fff; }
+  #regions .meter input { position: relative; }
   /* Compare: titles over the two versions; in overlap a thin divider with a handle to drag. */
   #cmp { display: none; }
   #cmp.side, #cmp.overlap { display: block; }
@@ -97,7 +130,8 @@
   /* The public version: no tuning, compare or clip/spark settings. */
   body.release #tune, body.release #cmp, body.release .menu .item[data-act="sens"], body.release .menu .item[data-act="sparks"],
   body.release .menu .item[data-act="swirl"], body.release .menu .item[data-act="video"], body.release .menu .item[data-act="tune"],
-  body.release .menu .item[data-act="compare"], body.release .menu .keys .dev { display: none !important; }
+  body.release .menu .item[data-act="compare"], body.release .menu .item[data-act="regions"], body.release #regions,
+  body.release #rsvg, body.release .menu .keys .dev { display: none !important; }
   .menu .keys .rel { display: none; }
   body.release .menu .keys .rel { display: inline; }
   .menu .keys { margin-top: calc(var(--main) * 1.1); font-size: var(--small); color: rgba(255,255,255,0.3); }
@@ -118,12 +152,15 @@
   <div class="item" data-act="swirl">spark motion <span class="val"></span></div>
   <div class="item" data-act="video">fire <span class="val"></span></div>
   <div class="item" data-act="tune">tune</div>
+  <div class="item" data-act="regions">regions</div>
   <div class="item" data-act="compare">compare <span class="val"></span></div>
   <div class="item dim" data-act="close">close</div>
-  <div class="keys"><span class="dev">f full screen · c christmas · d dull colors · s sleep · t tune · b compare · m menu</span><span class="rel">f full screen · c christmas · d dull colors · s sleep · m menu</span><br>footage: Volodymyr Kostiev, Pexels</div>
+  <div class="keys"><span class="dev">f full screen · c christmas · d dull colors · s sleep · t tune · r regions · b compare · m menu</span><span class="rel">f full screen · c christmas · d dull colors · s sleep · m menu</span><br>footage: Volodymyr Kostiev, Pexels</div>
 </div></div>
 <div id="cmp"><span class="l">original</span><span class="r">with music</span><div id="wipe"></div></div>
 <div id="tune"></div>
+<svg id="rsvg"></svg>
+<div id="regions"></div>
 <div id="listen" class="menu"><div class="list">
   <div class="title">let the fire hear your music</div>
   <div class="item" data-src="share">this computer's sound<div class="note">share a tab or your screen, and tick “share audio”</div></div>

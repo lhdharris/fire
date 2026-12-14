@@ -12,7 +12,9 @@ S=desktop/stage
 rm -rf "$S"; mkdir -p "$S/web/media"
 cp desktop/main.js desktop/preload.js server.js "$S/"
 node -e 'const p=require("./desktop/package.json"); for (const k of ["devDependencies","scripts","build"]) delete p[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(p, null, 2))' "$S/package.json"
-cp public/index.html public/audio.js public/xmas-shapes.js "$S/web/"
+cp public/index.html public/audio.js public/xmas-shapes.js public/regions.js "$S/web/"
+# The drawn regions (key R in the dev page saves them here): the app ships them as drawn.
+if [ -f public/regions.json ]; then cp public/regions.json "$S/web/"; else echo "[]" > "$S/web/regions.json"; fi
 cp public/media/fire-loop60.webm "$S/web/media/"
 sed 's/^const RELEASE = false;$/const RELEASE = true;/' public/app.js > "$S/web/app.js"
 grep -q '^const RELEASE = true;$' "$S/web/app.js" || { echo "make-app: couldn't switch on RELEASE in app.js" >&2; exit 1; }

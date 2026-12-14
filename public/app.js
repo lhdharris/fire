@@ -5,6 +5,7 @@
 // Footage: "Burning Logs in a Fireplace" by Volodymyr Kostiev, Pexels (see README).
 import { Audio } from './audio.js';
 import { PICS, samplePic } from './xmas-shapes.js';
+import { createRegions } from './regions.js';
 
 const canvas = document.getElementById('gl');
 const hint = document.getElementById('hint');
@@ -63,11 +64,11 @@ const TUNE_DEF = [
   ['updraft', 'updraft', 'motion', 0, 3],
   ['crackle', 'crackle flicks', 'motion', 0, 3],
 ];
-// The chosen tuning (settled on 2026-12-13): what every visitor starts with, and what "reset" and
+// The chosen tuning (settled on 2026-12-13, sparks and speed raised 2026-12-14): what every visitor starts with, and what "reset" and
 // double-click return to. Each value multiplies the built-in amount it names.
 const TUNE_BASE = { overall: 0.45, baseDark: 0.5, baseLight: 1.2, bodyDark: 0, bodyLight: 1.15, tipsDark: 0.9,
-  tipsLight: 1.35, zoneSpeed: 3, speed: 0.9, speedMusic: 1.75, sparks: 1.35, sparkBeat: 1.1, sparkTreble: 1,
-  sparkSnare: 1.2, sparkHat: 1, sparkTurn: 1.3, sparkLife: 1, sparkBright: 1.35, sparkSize: 0.6, sparkSpeed: 1.15,
+  tipsLight: 1.35, zoneSpeed: 3, speed: 0.9, speedMusic: 3, sparks: 2, sparkBeat: 2.15, sparkTreble: 1,
+  sparkSnare: 1.9, sparkHat: 1, sparkTurn: 1.3, sparkLife: 1, sparkBright: 1.35, sparkSize: 0.6, sparkSpeed: 1.15,
   swirl: 1, swirlMusic: 1.2, vortex: 1, updraft: 3, crackle: 1.1 };
 const tuneDefault = k => TUNE_BASE[k] ?? 1;
 const T = Object.fromEntries(TUNE_DEF.map(d => [d[0], tuneDefault(d[0])]));
@@ -145,15 +146,19 @@ const texs = vids.map(videoTex);
 // Each video's frame is copied to the GPU only when it has actually changed (the footage is 30 fps,
 // the screen up to 60). fresh[i]: that video has shown a frame since it was last restarted, so it
 // is safe to mix it in (no black or stale frame).
-// Frames are copied in place into the existing texture (no reallocation) and unflipped (the shaders
-// flip instead), which keeps the browser on its fast GPU-to-GPU path.
+// Frames are copied unflipped (the shaders flip instead). Firefox: in place into the existing texture
+// (no reallocation), its fast path. Chromium (the desktop app): a whole new texImage2D each frame,
+// because only that takes Chromium's GPU colour conversion; in-place updates convert every frame on
+// the CPU, which held the fire to ~30 fps with the page's main thread 90% busy (measured 2026-12-14
+// on a Ryzen 5650U: texImage2D gives a steady 60 fps, main thread mostly idle).
+const WHOLE_UPLOAD = 'userAgentData' in navigator;
 const lastT = vids.map(() => -1), fresh = vids.map((_, i) => i === 0), texW = vids.map(() => 0), texH = vids.map(() => 0);
 function upload(i) {
   const v = vids[i];
   if (v.readyState < 2 || v.seeking || v.currentTime === lastT[i] || !v.videoWidth) return;
   lastT[i] = v.currentTime; fresh[i] = true;
   gl.bindTexture(gl.TEXTURE_2D, texs[i]);
-  if (texW[i] !== v.videoWidth || texH[i] !== v.videoHeight) {
+  if (WHOLE_UPLOAD || texW[i] !== v.videoWidth || texH[i] !== v.videoHeight) {
     texW[i] = v.videoWidth; texH[i] = v.videoHeight;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
   } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, v);
@@ -332,6 +337,15 @@ float baseArea(vec2 v) {
   vec2 d = (v - vec2(0.5, 0.17)) / vec2(0.25, 0.27);
   return 1.0 - smoothstep(0.7, 1.0, length(d));
 }
+// The drawn regions (key R, see regions.js): each a soft shape in one channel of two masks, lit by
+// its own sound. uRF*: how much each brightens (or, below 0, darkens) the flames inside it; uRA*:
+// everything inside it, bricks too.
+uniform sampler2D uM0, uM1; uniform vec4 uRF0, uRF1, uRA0, uRA1; uniform float uRegions;
+float regionLight(vec2 v, float flm) {
+  if (uRegions < 0.5) return 1.0;
+  vec4 a = texture(uM0, v), b = texture(uM1, v);
+  return max(0.0, 1.0 + flm * (dot(a, uRF0) + dot(b, uRF1)) + dot(a, uRA0) + dot(b, uRA1));
+}
 vec3 flameRamp(float t) {
   vec3 c = vec3(0.8, 0.15, 0.02) * smoothstep(0.0, 0.3, t);
   c = mix(c, vec3(1.0, 0.45, 0.08), smoothstep(0.25, 0.55, t));
@@ -382,12 +396,14 @@ void main() {
       vec2 d = vec2((v.x - sp.x) / sp.w, (v.y - sp.y) / (sp.w * 2.0));
       c *= 1.0 + flm * exp(-dot(d, d)) * sp.z * 0.7;
     }
+    c *= regionLight(v, flm);
     float m = max(c.r, max(c.g, c.b)), m0 = max(c0.r, max(c0.g, c0.b));
     if (m > 1.0) c /= m;
     o = vec4(c * uMaster, 1.0);
     return;
   }
   c *= uExposure;
+  c *= regionLight(v, smoothstep(0.3, 0.7, lum(c) * uSee));
   // Firelight glow, swelling with the music: brightens each pixel by the light around it.
   vec3 glow = vidL(v, 6.0);
   c *= 1.0 + min(1.0, lum(glow) * uSee) * uGlow * 0.8;
@@ -733,6 +749,11 @@ resize();
 // ---------- audio ----------
 const audio = new Audio();
 audio.sensitivity = (SENS.find(s => s[0] === settings.sens) || SENS[1])[1];
+// The drawn regions (regions.js): in every version; the editor (key R) only in the dev version.
+const RG = createRegions({ gl, canvas, audio, aspect: VIDEO_ASPECT,
+  panel: document.getElementById('regions'), svg: document.getElementById('rsvg'),
+  onOpen: () => { closeTune(); closeMenu(); document.body.classList.add('tuning'); resize(); },
+  onClose: () => { document.body.classList.remove('tuning'); pendingResize = true; } });
 // Where the music comes from: the local server if it's there (run.sh on Linux hears everything the
 // computer plays); otherwise (the web version) the visitor lets the fire listen to the computer's own
 // sound by sharing a tab or the screen with its audio. Never the microphone.
@@ -864,7 +885,7 @@ const LIGHT = 0.5, QUIET_DIM = 0.25;
 let musicSpeed = 1;
 let surge = 0, pulse = 0, flare = 0, glowAmt = 0.1, exposure = 1, tempoFactor = 1, trickle = 0;
 function step(now) {
-  const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(1 / 30, (now - last) / 1000)); last = now;   // (a first frame can be stamped before last)
   PUNCH = PROF.punch * T.overall;
   if (demo) feedDemo(dt, now);
   const beat = audio.update(dt, now);
@@ -916,6 +937,8 @@ function step(now) {
   midFx = glide(midFx, ex(audio.mid) * live); highFx = glide(highFx, ex(audio.treble) * live);
   if (beat && !quiet) kickFx = Math.max(kickFx, (0.6 + audio.beat * 0.4) * sleepy.flame);
   kickFx *= Math.exp(-dt * 6);
+  // The drawn regions, each with its own sound (as strong as the "music" setting: lively = as drawn).
+  RG.step(dt, beat, quiet, sleepy.flame * (REACT.find(r => r[0] === settings.react) || REACT[1])[1] / 1.6);
   // Flare spots: now and then (every ~2-5 s while music plays, likelier on stronger beats) one,
   // sometimes two, places in the flames glow brighter: up in ~0.2 s, back down over ~0.6-0.9 s.
   spurtWait -= dt;
@@ -1049,6 +1072,7 @@ function draw() {
 // Titles over the two versions; in overlap a divider to drag across the one picture.
 const CMP_MODES = ['off', 'side', 'overlap'], CMP_LABEL = { off: 'off', side: 'side by side', overlap: 'overlap' };
 function cmpMode() {
+  if (RG.isOpen()) return 'off';     // the regions are drawn on the one whole picture
   if (settings.compare === true) settings.compare = 'side';
   return CMP_MODES.includes(settings.compare) ? settings.compare : 'off';
 }
@@ -1084,6 +1108,7 @@ function drawFire(sc, raw) {
   const u = main.u;
   for (let i = 0; i < NVID; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, texs[i]); }
   gl.uniform1i(u.uA, 0); gl.uniform1i(u.uB, 1); gl.uniform1i(u.uC, 2); gl.uniform1i(u.uD, 3); gl.uniform4fv(u.uW, wts);
+  RG.bind(u);
   gl.uniform2fv(u.uScale, sc); gl.uniform1f(u.uRaw, raw ? 1 : 0);
   gl.uniform3f(u.uZone, 0.6 * T.baseLight, 0.24 * T.bodyLight, 0.3 * T.tipsLight);
   gl.uniform3f(u.uDipZ, 0.25 * T.baseDark, 0.25 * T.bodyDark, 0.25 * T.tipsDark);
@@ -1125,6 +1150,7 @@ function frame(now) {
   if (pendingResize) { pendingResize = false; resize(); }
   step(now);
   draw();
+  RG.frame();
   updateHint(now);
   frameAvg += (ft - frameAvg) * 0.05;
   if (showFps) {           // ?fps: frame rate, dropped frames and render resolution, in the hint line
@@ -1247,6 +1273,7 @@ menu.addEventListener('click', e => {
   }
   else if (act === 'listen') { closeMenu(); openListen(); }
   else if (act === 'tune') { closeMenu(); openTune(); }
+  else if (act === 'regions') { closeMenu(); RG.open(); }
   else if (act === 'compare') cycleCompare();
   else if (act === 'close') closeMenu();
   renderMenu();
@@ -1330,6 +1357,8 @@ renderControls();
 setInterval(renderControls, 1000);
 
 window.addEventListener('keydown', e => {
+  if (RG.keydown(e)) return;        // the region editor's own keys (undo, delete, escape) while it is open
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
   else if (e.key === 'd' || e.key === 'D') toggleSetting('dull');
   else if (e.key === 'c' || e.key === 'C') toggleSetting('xmas');
@@ -1337,6 +1366,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'm' || e.key === 'M') menuOpen() ? closeMenu() : openMenu();
   else if (!RELEASE && (e.key === 't' || e.key === 'T')) tuneEl.classList.contains('open') ? closeTune() : openTune();
   else if (!RELEASE && (e.key === 'b' || e.key === 'B')) cycleCompare();
+  else if (!RELEASE && (e.key === 'r' || e.key === 'R')) RG.isOpen() ? RG.close() : RG.open();
   else if (e.key === 'Escape') { closeMenu(); closeListen(); closeTune(); }
 });
 
@@ -1346,7 +1376,7 @@ window.addEventListener('keydown', e => {
 // filmed on the left and the fire as shown on the right.
 const tuneEl = document.getElementById('tune');
 function renderTune() {
-  let html = `<div class="head"><b>tune</b><span class="act" data-tact="reset">reset</span><span class="act" data-tact="close">close</span></div>` +
+  let html = `<div class="head"><b>tune</b><span class="act" data-tact="regions">regions</span><span class="act" data-tact="reset">reset</span><span class="act" data-tact="close">close</span></div>` +
     `<div class="cmpline"><span class="act${cmpMode() !== 'off' ? ' on' : ''}" data-tact="compare">compare · ${CMP_LABEL[cmpMode()]}</span></div>`;
   let group = '';
   for (const [k, label, g, min, max] of TUNE_DEF) {
@@ -1357,7 +1387,7 @@ function renderTune() {
   html += `<div class="foot">white: changed from the chosen tuning · double-click a slider to put it back · t closes</div>`;
   tuneEl.innerHTML = html;
 }
-function openTune() { renderTune(); tuneEl.classList.remove('closing'); tuneEl.classList.add('open'); document.body.classList.add('tuning'); resize(); }
+function openTune() { RG.close(); renderTune(); tuneEl.classList.remove('closing'); tuneEl.classList.add('open'); document.body.classList.add('tuning'); resize(); }
 function closeTune() {
   if (!tuneEl.classList.contains('open')) return;
   tuneEl.classList.remove('open'); tuneEl.classList.add('closing'); document.body.classList.remove('tuning'); pendingResize = true;
@@ -1375,6 +1405,7 @@ tuneEl.addEventListener('dblclick', e => {
 tuneEl.addEventListener('click', e => {
   const a = e.target.closest('[data-tact]'); if (!a) return;
   if (a.dataset.tact === 'compare') cycleCompare();
+  else if (a.dataset.tact === 'regions') RG.open();
   else if (a.dataset.tact === 'reset') { for (const d of TUNE_DEF) T[d[0]] = tuneDefault(d[0]); saveTune(); renderTune(); }
   else closeTune();
 });
@@ -1384,6 +1415,7 @@ if (RELEASE) settings.compare = 'off';
 else if (qs.has('compare')) settings.compare = CMP_MODES.includes(qs.get('compare')) ? qs.get('compare') : 'side';
 if (qs.has('split')) settings.split = +qs.get('split');
 if (qs.has('tune') && !RELEASE) openTune();
+if (qs.has('regions') && !RELEASE) RG.open();   // ?regions: open the region editor at once
 
 // Hide the cursor (and the buttons) when the mouse rests.
 let idleTimer = 0;

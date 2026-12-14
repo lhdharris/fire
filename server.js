@@ -19,7 +19,7 @@ const IDLE_EXIT_MS = 15 * 60 * 1000; // quit when nobody has watched for 15 min
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml',
-  '.webm': 'video/webm', '.mp4': 'video/mp4' };
+  '.webm': 'video/webm', '.mp4': 'video/mp4', '.json': 'application/json; charset=utf-8' };
 
 const clients = new Set();
 let rec = null;
@@ -82,6 +82,33 @@ const server = http.createServer((req, res) => {
   // Debug helpers for headless screenshots: /hold delays (keeps the page "loading"), /log records a message.
   if (url.pathname === '/hold') { setTimeout(() => res.end(''), Math.min(20000, +url.searchParams.get('ms') || 0)); return; }
   if (url.pathname === '/log') { log('page:', (url.searchParams.get('m') || '').slice(0, 500)); res.end(''); return; }
+
+  // The region editor (key R in the dev page) saves its shapes here, into public/regions.json, which
+  // the app ships. Only on the dev server (never inside the app), only from this machine's own page:
+  // the custom header can't be sent cross-site without a CORS preflight, which this server never
+  // grants, and the Host check stops DNS rebinding.
+  if (url.pathname === '/regions') {
+    const host = (req.headers.host || '').replace(/:\d+$/, '');
+    if (IN_APP || req.method !== 'PUT' || req.headers['x-fire'] !== '1' || !['localhost', '127.0.0.1'].includes(host)) {
+      res.writeHead(403); res.end('not allowed'); return;
+    }
+    let body = '', big = false;
+    req.setEncoding('utf8');
+    req.on('data', d => { body += d; if (body.length > 200000) { big = true; req.destroy(); } });
+    req.on('end', () => {
+      if (big) return;
+      let list;
+      try { list = JSON.parse(body); if (!Array.isArray(list) || list.length > 8) throw new Error('not a list of up to 8 regions'); }
+      catch (e) { res.writeHead(400); res.end(String(e.message || e)); return; }
+      const file = path.join(PUBLIC, 'regions.json'), tmp = file + '.tmp';
+      const text = '[\n' + list.map(r => '  ' + JSON.stringify(r)).join(',\n') + (list.length ? '\n' : '') + ']\n';
+      fs.writeFile(tmp, text, err => {
+        if (err) { res.writeHead(500); res.end(err.message); return; }
+        fs.rename(tmp, file, err2 => { res.writeHead(err2 ? 500 : 200); res.end(err2 ? err2.message : 'ok'); });
+      });
+    });
+    return;
+  }
 
   if (url.pathname === '/audio') {
     if (process.platform !== 'linux') { res.writeHead(404); res.end(); return; }
